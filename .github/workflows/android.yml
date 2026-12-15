@@ -10,6 +10,10 @@ permissions:
 jobs:
   build:
     runs-on: ubuntu-latest
+    strategy:
+      fail-fast: false
+      matrix:
+        variant: [Connected, Offline]
     steps:
       - uses: actions/checkout@v4
       - name: Verify and extract approved source
@@ -17,6 +21,9 @@ jobs:
           echo '32ba6a8f22d6dc0097d447628f440b027e73fc6b95e5572bffe7d3745ff3d441  OpenUltron-Flip4-v0.4-source.zip' | sha256sum -c -
           mkdir source
           unzip -q OpenUltron-Flip4-v0.4-source.zip -d source
+          # Resolve the conflicting application label without changing the offline permission policy.
+          sed -i 's/android:label="OpenUltron Offline"/android:label="OpenUltron Offline" tools:replace="android:label"/' source/app/src/offline/AndroidManifest.xml
+          grep -q 'tools:replace="android:label"' source/app/src/offline/AndroidManifest.xml
       - uses: actions/setup-java@v4
         with:
           distribution: temurin
@@ -30,10 +37,10 @@ jobs:
           packages: 'platform-tools platforms;android-35 build-tools;35.0.0'
       - run: bash scripts/test-java.sh
         working-directory: source
-      - run: gradle -Pandroid.useAndroidX=true :app:assembleConnectedDebug :app:assembleOfflineDebug
+      - run: gradle -Pandroid.useAndroidX=true :app:assemble${{ matrix.variant }}Debug --stacktrace
         working-directory: source
       - uses: actions/upload-artifact@v4
         with:
-          name: openultron-mobile-debug-apks
+          name: openultron-mobile-${{ matrix.variant }}-debug-apk
           path: source/app/build/outputs/apk/**/debug/*.apk
           if-no-files-found: error
